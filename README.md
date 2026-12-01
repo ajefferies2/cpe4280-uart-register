@@ -1,0 +1,127 @@
+# CPE 4280 — Part 3 UART register
+
+Original SystemVerilog implementation of the clean circuit described in the
+project user manual. The Part 4 Trojan is not implemented in this version.
+Target: Digilent Basys 3, `xc7a35tcpg236-1`, 100 MHz clock, 115200 baud / 8N1.
+No processor, firmware, software BSP, or generated IP is required.
+
+The validated [Part 3 bitstream](release/uart_register_top.bit) and
+[recorded validation reports](VALIDATION.md) are included. Physical board testing
+and the professor demonstration remain pending.
+
+## Build and test
+
+From this directory:
+
+```sh
+make lint       # Strict full-design Verilator lint
+make test       # Independent self-checking UART, controller, reply, system tests
+make bitstream  # Vivado synthesis, placement, routing, checks, and .bit
+```
+
+Python 3 and Verilator with `--binary --timing` support are required for tests.
+The build defaults to `/tools/Xilinx/Vivado/2024.1/bin/vivado`; set `VIVADO` to
+an executable path to override it. `make synth` stops after synthesis.
+Each invocation creates a new directory under `build/`, with logs and a JSON
+result. A successful simulation requires its PASS marker and a zero exit code.
+Bitstream generation requires routed setup/hold timing to pass, complete
+internal timing coverage, and no implementation DRC errors.
+
+The scripts do not program a board automatically. To load a tested image into
+volatile FPGA configuration, connect the Basys 3's PROG micro-USB port and run:
+
+```sh
+/tools/Xilinx/Vivado/2024.1/bin/vivado -mode batch \
+  -source scripts/program.tcl -tclargs /absolute/path/uart_register_top.bit
+```
+
+The programming script requires exactly one connected target and xc7a35t device.
+Power cycling removes the programmed image; this script does not write flash.
+
+## Terminal operation
+
+Open the board serial device at **115200, 8 data bits, no parity, 1 stop bit**.
+Disable software and hardware flow control. Local echo is optional; the FPGA
+does not echo typed characters. Start with Enter and wait for `PIN: `.
+
+| Input/state | Result |
+| --- | --- |
+| Power-up or center button | Guest, register `00`, diagnostic LEDs cleared |
+| Enter in guest | `PIN: `; begin an empty PIN entry |
+| `4280` then Enter | `OK\r\n`; admin, register preserved |
+| Wrong, short, or long PIN then Enter | `ERR\r\n`; remain in PIN entry, ready for another attempt |
+| Ordinary byte in admin | Store the byte immediately; no reply |
+| `*` in any state | `LOCK\r\n`; guest, register preserved, partial PIN cleared |
+| `?` in guest, outside PIN entry | Return two uppercase hexadecimal digits plus CRLF |
+| Other guest input | Ignored |
+
+CR or LF means Enter; a CRLF pair is one event. CR/LF never write the register
+in admin mode. In admin, `?` is ordinary data (`3F`), and `*` is reserved for
+logout. Backspace editing is not supported; use `*`, Enter to restart an entry.
+These rules clarify details omitted from the original submitted manual.
+
+A framing error discards the bad byte and aborts an in-progress PIN entry back
+to guest. Press Enter to start again. A framing error while already admin does
+not log out or modify the register. A held-low line produces one framing error
+until it returns high. After reset during external traffic, let the line idle
+before starting a new command; UART has no packet-level resynchronization.
+
+Replies have one active slot and one pending slot. Additional response requests
+are dropped when both are occupied; input processing and register protection
+continue. Scripts should wait for each command's reply before sending another
+reply-producing command. Register writes in admin do not consume reply slots.
+Read replies contain the register value when the request was processed.
+
+## Board indicators
+
+| Indicator | Meaning |
+| --- | --- |
+| LED7..0 | 8-bit register, LED0 is the least significant bit |
+| LED15 | Admin mode |
+| LED14 | Framing error seen since reset |
+| LED13 | Reply overflow seen since reset |
+| LED12..8 | Off |
+| Seven-segment digits, left to right | Register high hex, register low hex, `0`, mode (`A` admin / `0` guest) |
+
+Example: typing `Z` in admin shows `5A0A` and LED7..0 = `01011010`.
+Sending `*` changes the display to `5A00` and prevents further guest writes.
+The center button resets the entire design. Debouncing is unnecessary for this
+level-sensitive reset: repeated resets while the button bounces are harmless.
+
+## Design and provenance
+
+`rtl/uart_rx.sv` and `rtl/uart_tx.sv` are original implementations informed by
+UART behavior and prior inspection of
+[Alex Forencich's UART reference](https://github.com/alexforencich/verilog-uart).
+No upstream RTL was vendored or copied. This is not a formal clean-room claim.
+`hex_display.sv` adapts the existing lab decoder's hexadecimal glyph convention
+(using uppercase C), replacing its generated clock with a scan enable on the
+100 MHz board clock. Build/programming helpers adapt the existing Lab 1 scripts.
+Pin assignments follow
+[Digilent's master constraints](https://github.com/Digilent/digilent-xdc/blob/master/Basys-3-Master.xdc).
+
+All sequential logic uses one clock. Two-register synchronizers protect RX and
+the reset button. Only asynchronous input-to-first-stage paths and outputs
+without a synchronous external timing contract are cut; internal UART and
+controller timing remains checked. FPGA configuration INIT values provide a
+15-clock startup reset. The display scans each digit for 1 ms by default, so a
+complete display refresh is 4 ms.
+
+See [WALKTHROUGH.md](WALKTHROUGH.md) for the critical code and data flow, and
+[VALIDATION.md](VALIDATION.md) for the recorded test/build results.
+The preserved clean source and bitstream are in [part3-clean.zip](release/part3-clean.zip).
+
+## Demo checklist
+
+1. Program the clean bitstream and open the terminal with the settings above.
+2. Show initial `0000`, LED15 off, and that guest typing cannot change the value.
+3. Enter, type a wrong PIN, Enter: show `ERR` and no admin access.
+4. Type `4280`, Enter: show `OK` and the rightmost `A`.
+5. Type `Z`: show `5A0A` and the corresponding LEDs.
+6. Send `*`, then other characters: show preserved `5A00` and LED15 off.
+7. Send `?`: show `5A` in the terminal.
+8. Press center: show guest mode and `00` again.
+
+This is a classroom access-control demonstration with a documented fixed PIN
+and unlimited attempts. Part 3 correctness means adherence to that specification,
+not resistance to someone who knows or guesses the PIN.

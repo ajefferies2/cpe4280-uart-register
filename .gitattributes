@@ -1,0 +1,2 @@
+# Preserve tool-generated reports verbatim, including their table padding.
+validation/**/*.rpt -whitespace

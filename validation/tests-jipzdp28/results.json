@@ -1,0 +1,27 @@
+[
+  {
+    "case": "uart",
+    "passed": true,
+    "seconds": 18.296
+  },
+  {
+    "case": "app",
+    "passed": true,
+    "seconds": 15.275
+  },
+  {
+    "case": "replies",
+    "passed": true,
+    "seconds": 12.359
+  },
+  {
+    "case": "integration",
+    "passed": true,
+    "seconds": 19.131
+  },
+  {
+    "case": "top",
+    "passed": true,
+    "seconds": 18.999
+  }
+]

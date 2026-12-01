@@ -1,0 +1,7 @@
+build/
+artifacts/
+__pycache__/
+*.jou
+*.log
+!validation/**/*.log
+.Xil/

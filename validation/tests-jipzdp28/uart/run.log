@@ -1,0 +1,8 @@
+UART nominal RX passed at          22233710000
+UART baud sweep passed at          66698330000
+UART recovery passed at          67551360000
+PASS uart: RX/TX all 256 bytes, adjacent RX frames, +/-2% timing, glitches, break, reset
+- /home/atj/class/cpe4280/project/sim/tb_uart.sv:132: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.052 2026-09-05
+- Verilator: $finish at 90ms; walltime 7.253 s; speed 12.394 ms/s
+- Verilator: cpu 7.003 s on 1 threads; allocated 4 MB
