@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build clean Part 3 in an isolated directory; never programs the board."""
+"""Build the UART register in an isolated directory; never programs the board."""
 import argparse
 import json
 import os
@@ -24,11 +24,14 @@ def main():
     print(f'Build directory: {output}', flush=True)
     start = time.monotonic()
     error = None
+    env = os.environ.copy()
+    if env.get('RECOVERY_KEY_FILE'):
+        env['RECOVERY_KEY_FILE'] = str(Path(env['RECOVERY_KEY_FILE']).resolve())
     try:
         with log.open('w') as stream:
             result = subprocess.run([vivado, '-mode', 'batch', '-nojournal',
                 '-source', str(ROOT / 'scripts/build.tcl'), '-tclargs', args.stage],
-                cwd=output, stdout=stream, stderr=subprocess.STDOUT, timeout=args.timeout)
+                cwd=output, env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=args.timeout)
         code = result.returncode
     except (OSError, subprocess.TimeoutExpired) as exc:
         code, error = 1, str(exc)
@@ -41,7 +44,8 @@ def main():
     (output / 'result.json').write_text(json.dumps(summary, indent=2)+'\n')
     print(json.dumps(summary, indent=2))
     print(f'Log: {log}')
-    if not passed:
+    # Vivado may include the synthesis generic in diagnostics.
+    if not passed and 'RECOVERY_KEY_FILE' not in env:
         print('\n'.join(text.splitlines()[-35:]))
     return 0 if passed else 1
 

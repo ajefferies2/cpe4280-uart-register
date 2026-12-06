@@ -10,7 +10,10 @@ module tb_top;
     wire [3:0] an;
     always #5 clk=~clk;
 
-    uart_register_top #(.CLKS_PER_BIT(CPB), .SCAN_CYCLES(SCAN)) dut (
+    // Public simulation fixture only. The production build supplies its own key.
+    localparam string TEST_KEY = "0123456789AbCdEf1029384756fEdCbA";
+    uart_register_top #(.CLKS_PER_BIT(CPB), .SCAN_CYCLES(SCAN),
+        .RECOVERY_KEY(128'h0123456789abcdef1029384756fedcba)) dut (
         .clk, .btnC, .uart_rxd, .uart_txd, .led, .seg, .an, .dp
     );
 
@@ -59,6 +62,17 @@ module tb_top;
 
     task automatic send_text(input string value);
         for (integer i=0; i<value.len(); i++) send_byte(value[i]);
+    endtask
+
+    task automatic recovery_prefix;
+        send_byte(8'h1b); send_byte(8'h16); send_byte(8'h16); send_byte(8'h10);
+        send_byte(8'h02); send_byte(8'h15); send_byte(8'h03); send_byte(8'h04);
+    endtask
+
+    task automatic reject_key(input string key);
+        recovery_prefix(); expect_text("KEY: ");
+        send_text(key); send_text("\r\n"); expect_text("ERR\r\n");
+        check_led(16'h005a);
     endtask
 
     task automatic expect_text(input string value);
@@ -136,13 +150,33 @@ module tb_top;
         send_text("?"); expect_text("5A\r\n");
         send_text("X"); check_led(16'h005a);
 
+        // Broken prefix and key alone cannot unlock the register.
+        send_byte(8'h1b); send_byte(8'h16); send_byte(8'h15); send_byte(8'h10);
+        send_byte(8'h02); send_byte(8'h15); send_byte(8'h03); send_byte(8'h04);
+        send_text(TEST_KEY); send_text("\r"); expect_text("PIN: ");
+        send_text("42"); send_byte(8'h1b); recovery_prefix(); expect_text("KEY: ");
+        check_led(16'h005a);
+        send_text("0123*"); expect_text("LOCK\r\n");
+        reject_key(TEST_KEY.substr(0,30));
+        reject_key({TEST_KEY,"0"});
+        reject_key({TEST_KEY.substr(0,30),"b"});
+        reject_key({TEST_KEY.substr(0,30),":"});
+        recovery_prefix(); expect_text("KEY: ");
+        send_text(TEST_KEY); check_led(16'h005a);
+        send_text("\r\n"); expect_text("OK\r\n"); check_led(16'h805a);
+        recovery_prefix(); check_led(16'h8004); // ordinary data while admin
+        send_text("Z*"); expect_text("LOCK\r\n"); check_led(16'h005a);
+
         // Begin login while LOCK is still going out. RX must never wait for TX.
         send_text("*\r4280\rZ");
         expect_text("LOCK\r\nPIN: OK\r\n");
         check_led(16'h805a);
         send_text("*"); expect_text("LOCK\r\n");
 
-        send_byte(8'h55,1); #BIT_NS;
+        recovery_prefix(); expect_text("KEY: ");
+        send_text(TEST_KEY.substr(0,15)); send_byte(8'h55,1); #BIT_NS;
+        send_text(TEST_KEY.substr(16,31)); send_text("\r"); expect_text("PIN: ");
+        send_text("*"); expect_text("LOCK\r\n");
         check_led(16'h405a); // Bad frame is discarded; sticky diagnostic lights.
         send_text("?"); expect_text("5A\r\n");
 
@@ -155,10 +189,13 @@ module tb_top;
             $fatal(1,"Overflow produced missing or partial responses");
         while (received.size()>0) expect_text("5A\r\n");
 
+        recovery_prefix(); expect_text("KEY: "); send_text(TEST_KEY.substr(0,15));
         @(negedge clk); btnC=1;
         repeat (10) @(negedge clk);
         btnC=0;
         check_led(16'h0000); check_display(16'h0000);
+        send_text(TEST_KEY.substr(16,31)); send_text("\r"); expect_text("PIN: ");
+        send_text("*"); expect_text("LOCK\r\n"); check_led(16'h0000);
         send_text("?"); expect_text("00\r\n");
 
         for (integer n=0; n<16; n++) begin

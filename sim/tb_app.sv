@@ -48,6 +48,10 @@ module tb_app;
     initial begin
         reset_all();
         reject_trigger();
+        if (reply_valid) $fatal(1, "Unprovisioned recovery produced a prompt");
+        repeat (32) send("0");
+        send(8'h0D); expect_reply(0); expect_state(0, 0);
+        send("*");
         send(8'h0D); reject_trigger(); send(8'h0D); expect_reply(2);
         reset_all();
         text_in("4280Z"); expect_state(0, 0); // no prompt requested

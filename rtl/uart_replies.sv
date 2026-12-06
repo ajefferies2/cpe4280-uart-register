@@ -19,7 +19,7 @@ module uart_replies (
 
     function automatic logic [2:0] length(input logic [2:0] k);
         case (k)
-            0, 2: length = 5; // "PIN: " or "ERR\r\n"
+            0, 2, 5: length = 5; // "PIN: ", "ERR\r\n", or "KEY: "
             3:    length = 6; // "LOCK\r\n"
             default: length = 4; // "OK\r\n" or "XX\r\n"
         endcase
@@ -50,6 +50,10 @@ module uart_replies (
             3: case (p)
                 0: character="L"; 1: character="O"; 2: character="C";
                 3: character="K"; 4: character=8'h0d; default: character=8'h0a;
+            endcase
+            5: case (p)
+                0: character="K"; 1: character="E"; 2: character="Y";
+                3: character=":"; default: character=" ";
             endcase
             default: case (p)
                 0: character=hex_digit(v[7:4]); 1: character=hex_digit(v[3:0]);
