@@ -7,7 +7,17 @@ foreach name {uart_rx uart_tx uart_app uart_replies hex_display uart_register_to
     read_verilog -sv [file join $root rtl ${name}.sv]
 }
 read_xdc [file join $root constraints basys3.xdc]
-synth_design -top uart_register_top -part xc7a35tcpg236-1
+set generics {}
+if {[info exists ::env(RECOVERY_KEY_FILE)]} {
+    set stream [open $::env(RECOVERY_KEY_FILE) r]
+    set key [string trim [read $stream]]
+    close $stream
+    if {![regexp {^[0-9a-fA-F]{32}$} $key] || [regexp {^0+$} $key]} {
+        error "Recovery key file must contain 32 hexadecimal digits and cannot be all zero"
+    }
+    set generics [list -generic "RECOVERY_KEY=128'h${key}"]
+}
+synth_design -top uart_register_top -part xc7a35tcpg236-1 {*}$generics
 write_checkpoint -force synth.dcp
 report_utilization -file utilization_synth.rpt
 report_drc -file drc_synth.rpt

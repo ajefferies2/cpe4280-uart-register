@@ -1,7 +1,8 @@
 `timescale 1ns/1ps
 module uart_register_top #(
     parameter integer CLKS_PER_BIT = 868,
-    parameter integer SCAN_CYCLES = 100000
+    parameter integer SCAN_CYCLES = 100000,
+    parameter logic [127:0] RECOVERY_KEY = '0
 ) (
     input logic clk, btnC, uart_rxd,
     output logic uart_txd,
@@ -34,7 +35,7 @@ module uart_register_top #(
         .clk(clk), .rst(rst), .rx(uart_rxd), .data(rx_data),
         .valid(rx_valid), .frame_error(rx_error)
     );
-    uart_app application (
+    uart_app #(.RECOVERY_KEY(RECOVERY_KEY)) application (
         .clk(clk), .rst(rst), .rx_data(rx_data), .rx_valid(rx_valid),
         .rx_error(rx_error), .register_value(register_value), .admin(admin),
         .reply_valid(reply_valid), .reply_kind(reply_kind), .reply_value(reply_value)
