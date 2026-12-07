@@ -121,22 +121,6 @@ module uart_app #(
                                 if (pin_count < 5) pin_count <= pin_count + 1'b1;
                             end
                         end
-                        RECOVERY_ENTRY: begin
-                            if (newline) begin
-                                if (key_count == 32 && !key_bad) begin
-                                    state <= ADMIN;
-                                    reply_kind <= OK_REPLY;
-                                end else begin
-                                    state <= GUEST;
-                                    reply_kind <= ERR_REPLY;
-                                end
-                                reply_valid <= 1;
-                            end else begin
-                                if (key_count == 32 || !(hex_decimal || hex_letter)
-                                    || received_nibble != expected_nibble) key_bad <= 1;
-                                if (key_count < 32) key_count <= key_count + 1'b1;
-                            end
-                        end
                         ADMIN: begin
                             if (!newline) register_value <= rx_data;
                         end
